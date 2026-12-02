@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat - Empresa XYZ</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+    <!-- Ecrã de Login / Entrada -->
+    <div id="login-screen" class="login-overlay">
+        <div class="login-card">
+            <h2>Entrar na Empresa XYZ</h2>
+            <p>Configura o teu perfil para começar:</p>
+            
+            <div class="avatar-upload-container">
+                <label for="avatar-input" class="avatar-label">
+                    <img id="avatar-preview" src="https://via.placeholder.com/80" alt="Foto de Perfil">
+                    <span>Escolher Foto</span>
+                </label>
+                <input type="file" id="avatar-input" accept="image/*" style="display: none;">
+            </div>
+
+            <input type="text" id="username-input" placeholder="O teu nome..." autocomplete="off">
+            <button id="login-button">Entrar no Chat</button>
+        </div>
+    </div>
+
+    <!-- Interface Principal (Estilo WhatsApp Dark) -->
+    <div class="app-container">
+        <!-- Barra Lateral -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="my-profile">
+                    <img id="my-display-avatar" src="" alt="Perfil">
+                    <span id="my-display-name"></span>
+                </div>
+            </div>
+            
+            <div class="rooms-nav">
+                <button class="room-btn active" id="btn-public-chat">Chat Público (Empresa)</button>
+            </div>
+
+            <div class="user-list-container">
+                <h3>Conversas Privadas & Online</h3>
+                <ul id="users-list">
+                    <!-- Lista de utilizadores gerada dinamicamente -->
+                </ul>
+            </div>
+        </aside>
+
+        <!-- Área Principal do Chat -->
+        <main class="chat-area">
+            <header class="chat-header">
+                <div class="chat-info">
+                    <h2 id="current-chat-title">Chat Público (Empresa XYZ)</h2>
+                    <span id="status-online">Online</span>
+                </div>
+            </header>
+
+            <div id="chat-messages" class="chat-messages">
+                <!-- As mensagens aparecem aqui -->
+            </div>
+
+            <!-- Área de Pré-visualização de Imagem Selecionada -->
+            <div id="image-preview-container" style="display:none;">
+                <img id="image-preview-element" src="" alt="Preview">
+                <button id="cancel-image">❌</button>
+            </div>
+
+            <form id="chat-form" class="chat-input-area">
+                <!-- Seletor de Emojis Simples -->
+                <div class="emoji-picker-container">
+                    <button type="button" id="emoji-btn">😀</button>
+                    <div id="emoji-popup" class="emoji-popup hidden">
+                        <span class="emoji-item">😀</span>
+                        <span class="emoji-item">😂</span>
+                        <span class="emoji-item">❤️</span>
+                        <span class="emoji-item">👍</span>
+                        <span class="emoji-item">🔥</span>
+                        <span class="emoji-item">🚀</span>
+                        <span class="emoji-item">🎉</span>
+                        <span class="emoji-item">😎</span>
+                    </div>
+                </div>
+
+                <!-- Envio de Imagem do Dispositivo -->
+                <label for="image-file-input" class="file-attach-btn" title="Enviar Imagem">
+                    
+                </label>
+                <input type="file" id="image-file-input" accept="image/*" style="display: none;">
+
+                <input type="text" id="message-input" placeholder="Digite a sua mensagem..." autocomplete="off">
+                <button type="submit" id="send-button">
+                    <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+                </button>
+            </form>
+        </main>
+    </div>
+
+    <script>
+        const socket = io();
+
+        let username = "";
+        let userAvatar = "https://via.placeholder.com/80";
+        let currentTargetId = 'public'; // 'public' ou socket.id de outro utilizador para chat privado
+        let selectedBase64Image = null;
+
+        const loginScreen = document.getElementById('login-screen');
+        const loginButton = document.getElementById('login-button');
+        const usernameInput = document.getElementById('username-input');
+        const avatarInput = document.getElementById('avatar-input');
+        const avatarPreview = document.getElementById('avatar-preview');
+
+        // Carregar foto de perfil do dispositivo na tela de login
+        avatarInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    userAvatar = event.target.result;
+                    avatarPreview.src = userAvatar;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        loginButton.addEventListener('click', () => {
+            const name = usernameInput.value.trim();
+            if (!name) {
+                alert('Por favor, digite o seu nome.');
+                return;
+            }
+            username = name;
+            loginScreen.style.display = 'none';
+
+            document.getElementById('my-display-name').textContent = username;
+            document.getElementById('my-display-avatar').src = userAvatar;
+
+            // Envia dados de login para o servidor
+            socket.emit('user login', { name: username, avatar: userAvatar });
+        });
+
+        // Manipular envio de imagem no chat
+        const imageFileInput = document.getElementById('image-file-input');
+        const imagePreviewContainer = document.getElementById('image-preview-container');
+        const imagePreviewElement = document.getElementById('image-preview-element');
+        const cancelImageBtn = document.getElementById('cancel-image');
+
+        imageFileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    selectedBase64Image = event.target.result;
+                    imagePreviewElement.src = selectedBase64Image;
+                    imagePreviewContainer.style.display = 'flex';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        cancelImageBtn.addEventListener('click', () => {
+            selectedBase64Image = null;
+            imageFileInput.value = '';
+            imagePreviewContainer.style.display = 'none';
+        });
+
+        // Sistema de Emojis
+        const emojiBtn = document.getElementById('emoji-btn');
+        const emojiPopup = document.getElementById('emoji-popup');
+        const messageInput = document.getElementById('message-input');
+
+        emojiBtn.addEventListener('click', () => {
+            emojiPopup.classList.toggle('hidden');
+        });
+
+        document.querySelectorAll('.emoji-item').forEach(item => {
+            item.addEventListener('click', () => {
+                messageInput.value += item.textContent;
+                emojiPopup.classList.add('hidden');
+                messageInput.focus();
+            });
+        });
+
+        // Alternar entre chat público e privado
+        document.getElementById('btn-public-chat').addEventListener('click', () => {
+            currentTargetId = 'public';
+            document.getElementById('current-chat-title').textContent = 'Chat Público (Empresa XYZ)';
+            document.querySelectorAll('.user-item').forEach(el => el.classList.remove('active'));
+            document.getElementById('btn-public-chat').classList.add('active');
+            clearMessages();
+        });
+
+        function clearMessages() {
+            document.getElementById('chat-messages').innerHTML = '';
+        }
+
+        // Atualizar lista de utilizadores online na barra lateral
+        socket.on('update users', (usersList) => {
+            const ul = document.getElementById('users-list');
+            ul.innerHTML = '';
+            usersList.forEach(u => {
+                if (u.name !== username) {
+                    const li = document.createElement('li');
+                    li.classList.add('user-item');
+                    li.innerHTML = `
+                        <img src="${u.avatar}" alt="Avatar">
+                        <span>${u.name}</span>
+                    `;
+                    li.addEventListener('click', () => {
+                        currentTargetId = u.id;
+                        document.getElementById('current-chat-title').textContent = `Chat Privado com ${u.name}`;
+                        document.querySelectorAll('.user-item').forEach(el => el.classList.remove('active'));
+                        li.classList.add('active');
+                        clearMessages();
+                    });
+                    ul.appendChild(li);
+                }
+            });
+        });
+
+        // Enviar mensagem
+        const form = document.getElementById('chat-form');
+        const messagesContainer = document.getElementById('chat-messages');
+
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (!text && !selectedBase64Image) return;
+
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+            if (currentTargetId === 'public') {
+                socket.emit('chat message', {
+                    name: username,
+                    avatar: userAvatar,
+                    text: text,
+                    image: selectedBase64Image,
+                    time: time
+                });
+            } else {
+                socket.emit('private message', {
+                    to: currentTargetId,
+                    fromName: username,
+                    avatar: userAvatar,
+                    text: text,
+                    image: selectedBase64Image,
+                    time: time
+                });
+            }
+
+            messageInput.value = '';
+            selectedBase64Image = null;
+            imageFileInput.value = '';
+            imagePreviewContainer.style.display = 'none';
+        });
+
+        // Receber mensagem pública
+        socket.on('chat message', function(data) {
+            appendMessage(data);
+        });
+
+        // Receber mensagem privada
+        socket.on('private message', function(data) {
+            // Mostra se for direcionado a mim ou enviado por mim
+            appendMessage(data, true);
+        });
+
+        function appendMessage(data, isPrivate = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message');
+
+            if (data.system) {
+                messageDiv.classList.add('system');
+                messageDiv.innerHTML = `<p>${data.text}</p>`;
+            } else {
+                if (data.name === username) {
+                    messageDiv.classList.add('sent');
+                } else {
+                    messageDiv.classList.add('received');
+                }
+
+                let imageHtml = data.image ? `<img src="${data.image}" class="message-img" alt="Enviada">` : '';
+                let privateTag = isPrivate ? `<span class="private-tag">[Privado]</span>` : '';
+
+                messageDiv.innerHTML = `
+                    <div class="message-avatar"><img src="${data.avatar || 'https://via.placeholder.com/30'}" alt="Avatar"></div>
+                    <div class="message-content">
+                        <span class="message-user">${data.name} ${privateTag}</span>
+                        ${imageHtml}
+                        <p>${data.text}</p>
+                        <span class="message-time">${data.time}</span>
+                    </div>
+                `;
+            }
+
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+    </script>
+</body>
+</html>
+
+
+

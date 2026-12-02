@@ -1,0 +1,15 @@
+{
+    "name": "CHAT",
+    "version": "1.0.0",
+    "description": "Chat em tempo real estilo WhatsApp",
+    "main": "server.js",
+    "scripts": {
+      "start": "node server.js"
+    },
+    "dependencies": {
+      "express": "^4.17.1",
+      "socket.io": "^2.3.0"
+    }
+  }
+  
+  
